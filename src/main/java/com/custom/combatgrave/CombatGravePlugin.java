@@ -10,7 +10,6 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.Skull;
-import org.bukkit.block.TileState;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -63,13 +62,11 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
             getCommand("combatlogtime").setExecutor(this);
         }
 
-        // Actionbar countdown task (runs every 5 ticks for smooth updates)
         Bukkit.getScheduler().runTaskTimer(this, this::tickCombatTimers, 5L, 5L);
     }
 
     @Override
     public void onDisable() {
-        // Clean up active graves safely on shutdown if needed
         combatTags.clear();
     }
 
@@ -143,7 +140,6 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         CombatTag tag = combatTags.remove(dead.getUniqueId());
 
         if (tag != null) {
-            // End combat for the opponent immediately
             endCombatImmediately(tag.opponentUuid);
         }
     }
@@ -157,10 +153,8 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
             return;
         }
 
-        // End combat for the player they were fighting
         endCombatImmediately(tag.opponentUuid);
 
-        // Snapshot inventory slots (0-35 main/hotbar, 36-39 armor, 40 offhand)
         PlayerInventory inv = quitter.getInventory();
         ItemStack[] exactSlots = new ItemStack[41];
         boolean hasItems = false;
@@ -173,7 +167,6 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
             }
         }
 
-        // Clear quitter's inventory so nothing duplicates or drops
         inv.clear();
         quitter.saveData();
 
@@ -185,7 +178,6 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
     private void spawnGrave(Player victim, ItemStack[] exactSlots) {
         Location loc = victim.getLocation().getBlock().getLocation();
 
-        // Find a safe replaceable block if standing inside something solid
         Block targetBlock = loc.getBlock();
         if (!targetBlock.isReplaceable()) {
             Block above = targetBlock.getRelative(0, 1, 0);
@@ -224,7 +216,6 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         event.setCancelled(true);
         Player player = event.getPlayer();
 
-        // Shift + Right-Click: Restore items into exact matching slots unless occupied
         if (player.isSneaking()) {
             PlayerInventory playerInv = player.getInventory();
             Inventory graveInv = grave.getInventory();
@@ -250,12 +241,11 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
             return;
         }
 
-        // Normal Right-Click: Open 54-slot double chest GUI with chest sound
         loc.getWorld().playSound(loc, Sound.BLOCK_CHEST_OPEN, 1.0f, 1.0f);
         player.openInventory(grave.getInventory());
     }
 
-      @EventHandler
+    @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getInventory().getHolder() instanceof GraveData grave) {
             Bukkit.getScheduler().runTask(this, () -> checkAndRemoveIfEmpty(grave));
@@ -277,7 +267,7 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         }
     }
 
-    @EventHandler(ignoreCancelled = true)
+        @EventHandler(ignoreCancelled = true)
     public void onGraveBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
         if (block.getType() != Material.PLAYER_HEAD) return;
@@ -290,7 +280,6 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
                     block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), item);
                 }
             }
-            // Close GUI for anyone currently viewing it
             grave.getInventory().getViewers().forEach(human -> human.closeInventory());
         }
     }
@@ -300,11 +289,10 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
 
         for (ItemStack item : grave.getInventory().getContents()) {
             if (item != null && !item.getType().isAir()) {
-                return; // Still has items
+                return;
             }
         }
 
-        // All items taken: remove grave block and clean up
         activeGraves.remove(grave.location);
         grave.getInventory().getViewers().forEach(human -> human.closeInventory());
         if (grave.location.getBlock().getType() == Material.PLAYER_HEAD) {

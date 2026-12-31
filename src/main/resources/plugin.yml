@@ -1,0 +1,12 @@
+name: CombatGrave
+version: 1.0.0
+main: com.custom.combatgrave.CombatGravePlugin
+api-version: '1.21'
+commands:
+  combatlogtime:
+    description: Set combat log duration in MM:SS format
+    usage: /combatlogtime MM:SS
+    permission: combatgrave.admin
+permissions:
+  combatgrave.admin:
+    default: op

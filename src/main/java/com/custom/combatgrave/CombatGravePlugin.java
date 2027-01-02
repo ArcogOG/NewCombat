@@ -37,8 +37,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,6 +50,7 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
     private static final Pattern TIME_PATTERN = Pattern.compile("^(\\d{1,3}):([0-5]\\d)$");
     private final Map<UUID, CombatTag> combatTags = new HashMap<>();
     private final Map<Location, GraveData> activeGraves = new HashMap<>();
+    private final Set<UUID> combatLogDeaths = new HashSet<>();
     private NamespacedKey graveKey;
     private int combatDurationSeconds;
 
@@ -68,6 +71,7 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
     @Override
     public void onDisable() {
         combatTags.clear();
+        combatLogDeaths.clear();
     }
 
     private void tickCombatTimers() {
@@ -134,17 +138,27 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player dead = event.getEntity();
-        CombatTag tag = combatTags.remove(dead.getUniqueId());
 
+        if (combatLogDeaths.remove(dead.getUniqueId())) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+            event.deathMessage(Component.text(
+                    dead.getName() + " died because they left in combat",
+                    NamedTextColor.RED
+            ));
+            return;
+        }
+
+        CombatTag tag = combatTags.remove(dead.getUniqueId());
         if (tag != null) {
             endCombatImmediately(tag.opponentUuid);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player quitter = event.getPlayer();
         CombatTag tag = combatTags.remove(quitter.getUniqueId());
@@ -168,11 +182,16 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         }
 
         inv.clear();
+        inv.setArmorContents(new ItemStack[4]);
+        inv.setItemInOffHand(null);
+
+        if (hasItems) {
+            spawnGrave(quitter, exactSlots);
+        }
+
+        combatLogDeaths.add(quitter.getUniqueId());
+        quitter.setHealth(0.0);
         quitter.saveData();
-
-        if (!hasItems) return;
-
-        spawnGrave(quitter, exactSlots);
     }
 
     private void spawnGrave(Player victim, ItemStack[] exactSlots) {
@@ -245,7 +264,7 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         player.openInventory(grave.getInventory());
     }
 
-    @EventHandler
+       @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getInventory().getHolder() instanceof GraveData grave) {
             Bukkit.getScheduler().runTask(this, () -> checkAndRemoveIfEmpty(grave));
@@ -267,7 +286,7 @@ public class CombatGravePlugin extends JavaPlugin implements Listener, CommandEx
         }
     }
 
-        @EventHandler(ignoreCancelled = true)
+    @EventHandler(ignoreCancelled = true)
     public void onGraveBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
         if (block.getType() != Material.PLAYER_HEAD) return;
